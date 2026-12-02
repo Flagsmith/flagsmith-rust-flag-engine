@@ -10,7 +10,7 @@ jobs:
         runs-on: ubuntu-latest
         name: Publish Cargo Package
         permissions:
-            id-token: write # required for crates.io trusted publishing (OIDC)
+            id-token: write 
             contents: read
 
         steps:
