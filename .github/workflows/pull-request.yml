@@ -8,7 +8,7 @@ on:
             - release**
 
 permissions:
-  contents: read
+  contents: read # For actions/checkout
 
 env:
   CARGO_TERM_COLOR: always
@@ -20,11 +20,11 @@ jobs:
 
     steps:
     - name: Cloning repo
-      uses: actions/checkout@v2
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
         submodules: recursive
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Build
       run: cargo build --verbose
     - name: Run tests
