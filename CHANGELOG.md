@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.1](https://github.com/Flagsmith/flagsmith-rust-flag-engine/compare/v0.7.0...v0.7.1) (2026-12-04)
+
+
+### CI
+
+* add explicit GITHUB_TOKEN permissions to workflows ([#52](https://github.com/Flagsmith/flagsmith-rust-flag-engine/issues/52)) ([9f411fa](https://github.com/Flagsmith/flagsmith-rust-flag-engine/commit/9f411fa7281159b907eff69e84d60363d9aafb2a))
+* **Releasing:** OIDC + version pinning + release environment ([#50](https://github.com/Flagsmith/flagsmith-rust-flag-engine/issues/50)) ([28cd0e9](https://github.com/Flagsmith/flagsmith-rust-flag-engine/commit/28cd0e9f3f2e3d78dd31a5f9eaa80d757e547ddf))
+
+
+### Other
+
+* remove release-please workflow ([#48](https://github.com/Flagsmith/flagsmith-rust-flag-engine/issues/48)) ([db18055](https://github.com/Flagsmith/flagsmith-rust-flag-engine/commit/db1805554ab5be35d8d337a28a6512ef235ff0a8))
+* Use the shared Renovate preset ([#51](https://github.com/Flagsmith/flagsmith-rust-flag-engine/issues/51)) ([47b0ba9](https://github.com/Flagsmith/flagsmith-rust-flag-engine/commit/47b0ba9c59a24be2dc80de0a423e311535c4dfed))
+
 ## [0.7.0](https://github.com/Flagsmith/flagsmith-rust-flag-engine/compare/v0.6.1...v0.7.0) (2026-11-02)
 
 
