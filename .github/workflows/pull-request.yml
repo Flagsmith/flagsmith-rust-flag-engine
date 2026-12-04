@@ -8,7 +8,7 @@ on:
             - release**
 
 permissions:
-  contents: read
+  contents: read # For actions/checkout
 
 env:
   CARGO_TERM_COLOR: always
