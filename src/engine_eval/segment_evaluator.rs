@@ -13,6 +13,7 @@ use jsonpath_rust::parser::parse_json_path;
 use jsonpath_rust::query::js_path_process;
 use regex::Regex;
 use semver::Version;
+use std::borrow::Cow;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -32,6 +33,7 @@ use std::rc::Rc;
 /// resolved on first read.
 pub(crate) struct SegmentEvaluator<'a> {
     ec: &'a EngineEvaluationContext,
+    identity_key: Option<Cow<'a, str>>,
     context_json: OnceCell<Option<serde_json::Value>>,
     json_path_values: RefCell<HashMap<String, Option<FlagsmithValue>>>,
     flag_dependencies: Option<FlagDependencies<'a>>,
@@ -39,7 +41,6 @@ pub(crate) struct SegmentEvaluator<'a> {
 
 /// The flags read by segment conditions, resolved on first read and memoised
 struct FlagDependencies<'a> {
-    identity_key: Option<&'a String>,
     /// Keys of the segments overriding each feature, in evaluation order
     segment_keys_by_feature_name: OnceCell<HashMap<&'a str, Vec<&'a str>>>,
     segment_matches: RefCell<HashMap<&'a str, bool>>,
@@ -71,19 +72,22 @@ impl<'a> SegmentEvaluator<'a> {
     pub(crate) fn new(ec: &'a EngineEvaluationContext) -> Self {
         Self {
             ec,
+            identity_key: ec.identity.as_ref().map(|identity| {
+                if identity.key.is_empty() {
+                    Cow::Owned(format!("{}_{}", ec.environment.key, identity.identifier))
+                } else {
+                    Cow::Borrowed(identity.key.as_str())
+                }
+            }),
             context_json: OnceCell::new(),
             json_path_values: RefCell::new(HashMap::new()),
             flag_dependencies: None,
         }
     }
 
-    pub(crate) fn with_flag_dependencies(
-        ec: &'a EngineEvaluationContext,
-        identity_key: Option<&'a String>,
-    ) -> Self {
+    pub(crate) fn with_flag_dependencies(ec: &'a EngineEvaluationContext) -> Self {
         Self {
             flag_dependencies: Some(FlagDependencies {
-                identity_key,
                 segment_keys_by_feature_name: OnceCell::new(),
                 segment_matches: RefCell::new(HashMap::new()),
                 flag_paths: RefCell::new(HashMap::new()),
@@ -95,6 +99,10 @@ impl<'a> SegmentEvaluator<'a> {
             }),
             ..Self::new(ec)
         }
+    }
+
+    pub(crate) fn identity_key(&self) -> Option<&str> {
+        self.identity_key.as_deref()
     }
 
     /// Whether the context belongs to a segment; one matching, or not, on a flag in a dependency cycle does not
@@ -128,7 +136,13 @@ impl<'a> SegmentEvaluator<'a> {
 
     fn context_json(&self) -> Option<&serde_json::Value> {
         self.context_json
-            .get_or_init(|| serde_json::to_value(self.ec).ok())
+            .get_or_init(|| {
+                let mut json = serde_json::to_value(self.ec).ok()?;
+                if let Some(Cow::Owned(key)) = &self.identity_key {
+                    json["identity"]["key"] = serde_json::Value::String(key.clone());
+                }
+                Some(json)
+            })
             .as_ref()
     }
 
@@ -154,8 +168,8 @@ impl<'a> SegmentEvaluator<'a> {
 
     /// Gets a value by member names straight from the context, or `None` for members only JSONPath can read
     fn get_member_value(&self, names: &[&str]) -> Option<Option<FlagsmithValue>> {
-        let string_value = |value: &String| FlagsmithValue {
-            value: value.clone(),
+        let string_value = |value: &str| FlagsmithValue {
+            value: value.to_owned(),
             value_type: FlagsmithValueType::String,
         };
         let identity = self.ec.identity.as_ref();
@@ -163,7 +177,7 @@ impl<'a> SegmentEvaluator<'a> {
             ["environment", "key"] => Some(string_value(&self.ec.environment.key)),
             ["environment", "name"] => Some(string_value(&self.ec.environment.name)),
             ["identity", "identifier"] => identity.map(|i| string_value(&i.identifier)),
-            ["identity", "key"] => identity.map(|i| string_value(&i.key)),
+            ["identity", "key"] => self.identity_key().map(string_value),
             ["identity", "traits", trait_key] => identity
                 .and_then(|i| i.traits.get(*trait_key))
                 .filter(|value| value.value_type != FlagsmithValueType::None)
@@ -180,7 +194,7 @@ impl<'a> SegmentEvaluator<'a> {
                     }),
                     "value" => Some(flag.value.clone())
                         .filter(|value| value.value_type != FlagsmithValueType::None),
-                    _ => flag.variant.as_ref().map(string_value),
+                    _ => flag.variant.as_deref().map(string_value),
                 })
                 .flatten()
             }
@@ -275,12 +289,12 @@ impl<'a> SegmentEvaluator<'a> {
         let flag_result = match segment_override {
             Some(segment_override) => get_flag_result_from_feature_context(
                 segment_override.feature_context,
-                dependencies.identity_key,
+                self.identity_key(),
                 format!("TARGETING_MATCH; segment={}", segment_override.segment_name),
             ),
             None => get_flag_result_from_feature_context(
                 feature_context,
-                dependencies.identity_key,
+                self.identity_key(),
                 get_fallback_reason(
                     self.get_segment_keys_by_feature_name(dependencies)
                         .contains_key(feature_name),
@@ -519,9 +533,12 @@ fn context_matches_condition(
     };
 
     match condition.operator {
-        ConditionOperator::PercentageSplit => {
-            match_percentage_split(evaluator.ec, condition, segment_key, context_value.as_ref())
-        }
+        ConditionOperator::PercentageSplit => match_percentage_split(
+            evaluator.identity_key(),
+            condition,
+            segment_key,
+            context_value.as_ref(),
+        ),
         ConditionOperator::In => match_in_operator(condition, context_value.as_ref()),
         ConditionOperator::IsNotSet => context_value.is_none(),
         ConditionOperator::IsSet => context_value.is_some(),
@@ -580,7 +597,7 @@ fn get_context_value(evaluator: &SegmentEvaluator, property: &str) -> Option<Fla
 }
 
 fn match_percentage_split(
-    ec: &EngineEvaluationContext,
+    identity_key: Option<&str>,
     condition: &Condition,
     segment_key: &str,
     context_value: Option<&FlagsmithValue>,
@@ -590,10 +607,10 @@ fn match_percentage_split(
         Err(_) => return false,
     };
 
-    let split_key: Option<String> = if condition.property.is_empty() {
-        ec.identity.as_ref().map(|id| id.key.clone())
+    let split_key = if condition.property.is_empty() {
+        identity_key
     } else {
-        context_value.map(|v| v.value.clone())
+        context_value.map(|v| v.value.as_str())
     };
 
     let split_key = match split_key {
@@ -601,7 +618,7 @@ fn match_percentage_split(
         None => return false,
     };
 
-    let object_ids: Vec<&str> = vec![segment_key, &split_key];
+    let object_ids = vec![segment_key, split_key];
     let hash_percentage = hashing::get_hashed_percentage_for_object_ids(object_ids, 1);
     (hash_percentage as f64) <= float_value
 }
