@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/Flagsmith/flagsmith-rust-flag-engine/compare/v0.7.1...v0.7.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **engine:** Rust flag engine hashes an empty identity key as "" in percentage splits ([#53](https://github.com/Flagsmith/flagsmith-rust-flag-engine/issues/53)) ([226d332](https://github.com/Flagsmith/flagsmith-rust-flag-engine/commit/226d3325dd05b7865eb68731bc6239b8f94f18a2))
+
 ## [0.7.1](https://github.com/Flagsmith/flagsmith-rust-flag-engine/compare/v0.7.0...v0.7.1) (2026-12-04)
 
 
