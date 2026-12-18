@@ -14,9 +14,9 @@ struct TestCase {
 }
 
 #[rstest]
-#[case("user", "", "env_user", false, "control")]
-#[case("other", "", "env_other", true, "treatment")]
-#[case("user", "explicit", "explicit", true, "treatment")]
+#[case::empty_key_outside_rollout("user", "", "env_user", false, "treatment")]
+#[case::empty_key_inside_rollout("other", "", "env_other", true, "control")]
+#[case::explicit_key_takes_precedence("user", "explicit", "explicit", true, "control")]
 fn test_rollouts_use_the_identity_key(
     #[case] identifier: &str,
     #[case] key: &str,
@@ -30,8 +30,8 @@ fn test_rollouts_use_the_identity_key(
         "identity": { "identifier": identifier, "key": key },
         "features": {
             "experiment": {
-                "name": "experiment", "key": "variant", "enabled": true, "value": "original",
-                "variants": [{ "key": "treatment", "value": "updated", "weight": 60 }]
+                "name": "experiment", "key": "experiment-key", "enabled": true, "value": "original",
+                "variants": [{ "key": "treatment", "value": "updated", "weight": 50 }]
             }
         },
         "segments": {
