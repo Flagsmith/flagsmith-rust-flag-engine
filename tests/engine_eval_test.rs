@@ -3,6 +3,7 @@ use flagsmith_flag_engine::engine_eval::{EngineEvaluationContext, EvaluationResu
 use json_comments::StripComments;
 use rstest::*;
 use serde::Deserialize;
+use serde_json::json;
 use std::fs;
 use std::io::Read;
 
@@ -10,6 +11,66 @@ use std::io::Read;
 struct TestCase {
     context: EngineEvaluationContext,
     result: EvaluationResult,
+}
+
+#[rstest]
+#[case("user", "", "env_user", false, "control")]
+#[case("other", "", "env_other", true, "treatment")]
+#[case("user", "explicit", "explicit", true, "treatment")]
+fn test_rollouts_use_the_identity_key(
+    #[case] identifier: &str,
+    #[case] key: &str,
+    #[case] expected_key: &str,
+    #[case] in_rollout: bool,
+    #[case] expected_variant: &str,
+) {
+    // Given
+    let context: EngineEvaluationContext = serde_json::from_value(json!({
+        "environment": { "key": "env", "name": "Test" },
+        "identity": { "identifier": identifier, "key": key },
+        "features": {
+            "experiment": {
+                "name": "experiment", "key": "variant", "enabled": true, "value": "original",
+                "variants": [{ "key": "treatment", "value": "updated", "weight": 60 }]
+            }
+        },
+        "segments": {
+            "rollout": {
+                "key": "rollout", "name": "rollout",
+                "rules": [{ "type": "ALL", "conditions": [
+                    { "operator": "PERCENTAGE_SPLIT", "property": "", "value": "75" }
+                ] }]
+            },
+            "identity-key": {
+                "key": "identity-key", "name": "identity-key",
+                "rules": [{ "type": "ALL", "conditions": [
+                    { "operator": "EQUAL", "property": "$.identity.key", "value": expected_key },
+                    { "operator": "EQUAL", "property": "$.identity['key']", "value": expected_key }
+                ] }]
+            }
+        }
+    }))
+    .unwrap();
+
+    // When
+    let result = get_evaluation_result(&context);
+
+    // Then
+    assert_eq!(
+        result.flags["experiment"].variant.as_deref(),
+        Some(expected_variant)
+    );
+    assert_eq!(
+        result
+            .segments
+            .iter()
+            .any(|segment| segment.name == "rollout"),
+        in_rollout
+    );
+    assert!(result
+        .segments
+        .iter()
+        .any(|segment| segment.name == "identity-key"));
 }
 
 #[rstest]

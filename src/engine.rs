@@ -88,7 +88,7 @@ fn evaluate_segments<'a>(
 fn get_flag_results(
     ec: &EngineEvaluationContext,
     segment_evaluation: &SegmentEvaluation,
-    identity_key: Option<&String>,
+    identity_key: Option<&str>,
 ) -> HashMap<String, FlagResult> {
     let mut flags = HashMap::new();
 
@@ -118,19 +118,9 @@ fn get_flag_results(
 }
 
 pub fn get_evaluation_result(ec: &EngineEvaluationContext) -> EvaluationResult {
-    // Get identity key if identity exists
-    // If identity key is not provided, construct it from environment key and identifier
-    let identity_key: Option<String> = ec.identity.as_ref().map(|i| {
-        if i.key.is_empty() {
-            format!("{}_{}", ec.environment.key, i.identifier)
-        } else {
-            i.key.clone()
-        }
-    });
-
-    let evaluator = SegmentEvaluator::with_flag_dependencies(ec, identity_key.as_ref());
+    let evaluator = SegmentEvaluator::with_flag_dependencies(ec);
     let segment_evaluation = evaluate_segments(ec, &evaluator);
-    let mut flags = get_flag_results(ec, &segment_evaluation, identity_key.as_ref());
+    let mut flags = get_flag_results(ec, &segment_evaluation, evaluator.identity_key());
 
     // Flags read by segment conditions take precedence, as only they were resolved guarding against cycles
     let ResolvedFlags {
@@ -157,7 +147,7 @@ pub fn get_evaluation_result(ec: &EngineEvaluationContext) -> EvaluationResult {
 /// Creates a FlagResult from a FeatureContext
 pub(crate) fn get_flag_result_from_feature_context(
     feature_context: &FeatureContext,
-    identity_key: Option<&String>,
+    identity_key: Option<&str>,
     default_reason: String,
 ) -> FlagResult {
     let mut reason = default_reason;
@@ -180,7 +170,7 @@ pub(crate) fn get_flag_result_from_feature_context(
         });
 
         // Calculate hash percentage for the identity and feature combination
-        let object_ids = vec![feature_context.key.as_str(), identity_key.unwrap().as_str()];
+        let object_ids = vec![feature_context.key.as_str(), identity_key.unwrap()];
         let hash_percentage = hashing::get_hashed_percentage_for_object_ids(object_ids, 1);
 
         // Select variant based on weighted distribution
