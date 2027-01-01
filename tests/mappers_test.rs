@@ -1,6 +1,8 @@
 #![allow(non_snake_case)]
 
+use flagsmith_flag_engine::engine::get_evaluation_result;
 use flagsmith_flag_engine::engine_eval::{
+    add_identity_to_context,
     context::{ConditionOperator, ConditionValue, SegmentRuleType, SegmentSource},
     environment_to_context, remove_identity_from_context, EngineEvaluationContext,
 };
@@ -91,23 +93,23 @@ fn get_environment_fixture() -> &'static str {
       "enabled": true,
       "multivariate_feature_state_values": [
         {
-          "id": 100,
+          "id": 10,
           "multivariate_feature_option": {
             "id": 10,
+            "value": "variant_b"
+          },
+          "mv_fs_value_uuid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "percentage_allocation": 70.0
+        },
+        {
+          "id": 9,
+          "multivariate_feature_option": {
+            "id": 20,
             "key": "a",
             "value": "variant_a"
           },
-          "mv_fs_value_uuid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-          "percentage_allocation": 30.0
-        },
-        {
-          "id": 200,
-          "multivariate_feature_option": {
-            "id": 20,
-            "value": "variant_b"
-          },
           "mv_fs_value_uuid": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-          "percentage_allocation": 70.0
+          "percentage_allocation": 30.0
         }
       ]
     },
@@ -302,10 +304,12 @@ fn test_environment_to_context_produces_evaluation_context() {
     assert_eq!(mv_feature_with_ids.variants[0].value.value, "variant_a");
     assert_eq!(mv_feature_with_ids.variants[0].weight, 30.0);
     assert_eq!(mv_feature_with_ids.variants[0].key.as_deref(), Some("a"));
+    assert_eq!(mv_feature_with_ids.variants[0].priority, Some(0.0));
 
     assert_eq!(mv_feature_with_ids.variants[1].value.value, "variant_b");
     assert_eq!(mv_feature_with_ids.variants[1].weight, 70.0);
     assert_eq!(mv_feature_with_ids.variants[1].key, None);
+    assert_eq!(mv_feature_with_ids.variants[1].priority, Some(1.0));
 
     // Verify multivariate feature without IDs
     assert!(context.features.contains_key("mv_feature_without_ids"));
@@ -318,15 +322,48 @@ fn test_environment_to_context_produces_evaluation_context() {
     assert_eq!(mv_feature_without_ids.variants.len(), 3);
     assert_eq!(mv_feature_without_ids.metadata.feature_id, 3);
 
-    // Verify variants preserve order from input
-    assert_eq!(mv_feature_without_ids.variants[0].value.value, "option_y");
-    assert_eq!(mv_feature_without_ids.variants[0].weight, 50.0);
+    assert_eq!(mv_feature_without_ids.variants[0].value.value, "option_x");
+    assert_eq!(mv_feature_without_ids.variants[0].weight, 25.0);
+    assert_eq!(mv_feature_without_ids.variants[0].priority, Some(0.0));
 
-    assert_eq!(mv_feature_without_ids.variants[1].value.value, "option_x");
-    assert_eq!(mv_feature_without_ids.variants[1].weight, 25.0);
+    assert_eq!(mv_feature_without_ids.variants[1].value.value, "option_y");
+    assert_eq!(mv_feature_without_ids.variants[1].weight, 50.0);
+    assert_eq!(mv_feature_without_ids.variants[1].priority, Some(1.0));
 
     assert_eq!(mv_feature_without_ids.variants[2].value.value, "option_z");
     assert_eq!(mv_feature_without_ids.variants[2].weight, 25.0);
+    assert_eq!(mv_feature_without_ids.variants[2].priority, Some(2.0));
+}
+
+#[rstest]
+#[case::numeric_ids("mv_feature_with_ids")]
+#[case::uuids("mv_feature_without_ids")]
+fn identities_keep_their_variant_when_the_environment_document_is_reordered(#[case] flag: &str) {
+    // Given
+    let mut environment: Environment = serde_json::from_str(get_environment_fixture()).unwrap();
+    let original = environment_to_context(environment.clone());
+    let feature = environment
+        .feature_states
+        .iter_mut()
+        .find(|state| state.feature.name == flag)
+        .unwrap();
+    feature.multivariate_feature_state_values.reverse();
+    let reordered = environment_to_context(environment);
+
+    for index in 0..1000 {
+        // When
+        let identifier = format!("user-{index}");
+        let original_result =
+            get_evaluation_result(&add_identity_to_context(&original, &identifier, &[]));
+        let reordered_result =
+            get_evaluation_result(&add_identity_to_context(&reordered, &identifier, &[]));
+
+        // Then
+        assert_eq!(
+            original_result.flags[flag], reordered_result.flags[flag],
+            "{identifier}"
+        );
+    }
 }
 
 #[rstest]
