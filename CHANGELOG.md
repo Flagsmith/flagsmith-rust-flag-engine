@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.3](https://github.com/Flagsmith/flagsmith-rust-flag-engine/compare/v0.7.2...v0.7.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **engine:** Edge Server can pick different variants than Core when the environment document lists variants out of id order ([#55](https://github.com/Flagsmith/flagsmith-rust-flag-engine/issues/55)) ([90695ea](https://github.com/Flagsmith/flagsmith-rust-flag-engine/commit/90695ea520c8ad51579b32e73deb27c6e8d5f33f))
+
 ## [0.7.2](https://github.com/Flagsmith/flagsmith-rust-flag-engine/compare/v0.7.1...v0.7.2) (2026-12-18)
 
 
