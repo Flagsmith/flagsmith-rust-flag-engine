@@ -89,13 +89,17 @@ fn map_feature_state_to_feature_context(fs: &FeatureState) -> FeatureContext {
 fn map_multivariate_values_to_variants(
     mv_values: &[MultivariateFeatureStateValue],
 ) -> Vec<FeatureValue> {
-    mv_values
-        .iter()
-        .map(|mv| FeatureValue {
+    let mut ordered_values: Vec<_> = mv_values.iter().collect();
+    ordered_values.sort_by_key(|mv| mv.id.ok_or(mv.mv_fs_value_uuid.as_str()));
+
+    ordered_values
+        .into_iter()
+        .enumerate()
+        .map(|(position, mv)| FeatureValue {
             key: mv.multivariate_feature_option.key.clone(),
             value: mv.multivariate_feature_option.value.clone(),
             weight: mv.percentage_allocation as f64,
-            priority: None,
+            priority: Some(position as f64),
         })
         .collect()
 }
