@@ -130,7 +130,7 @@ fn get_environment_fixture() -> &'static str {
             "id": 40,
             "value": "option_y"
           },
-          "mv_fs_value_uuid": "yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy",
+          "mv_fs_value_uuid": "20000000-0000-4000-8000-000000000000",
           "percentage_allocation": 50.0
         },
         {
@@ -138,7 +138,7 @@ fn get_environment_fixture() -> &'static str {
             "id": 30,
             "value": "option_x"
           },
-          "mv_fs_value_uuid": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+          "mv_fs_value_uuid": "10000000-0000-4000-8000-000000000000",
           "percentage_allocation": 25.0
         },
         {
@@ -146,7 +146,7 @@ fn get_environment_fixture() -> &'static str {
             "id": 50,
             "value": "option_z"
           },
-          "mv_fs_value_uuid": "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz",
+          "mv_fs_value_uuid": "30000000-0000-4000-8000-000000000000",
           "percentage_allocation": 25.0
         }
       ]
@@ -333,6 +333,41 @@ fn test_environment_to_context_produces_evaluation_context() {
     assert_eq!(mv_feature_without_ids.variants[2].value.value, "option_z");
     assert_eq!(mv_feature_without_ids.variants[2].weight, 25.0);
     assert_eq!(mv_feature_without_ids.variants[2].priority, Some(2.0));
+}
+
+// Expected values come from Flagsmith Python SDK 6.7.0 local evaluation of this fixture.
+#[rstest]
+#[case("user-0", "variant_a", "option_y")]
+#[case("user-1", "variant_b", "option_y")]
+#[case("user-3", "variant_a", "option_z")]
+#[case("user-4", "variant_a", "option_z")]
+#[case("user-5", "variant_b", "option_y")]
+#[case("user-6", "variant_b", "option_z")]
+#[case("user-7", "variant_b", "option_y")]
+#[case("user-9", "variant_b", "option_z")]
+#[case("user-12", "variant_b", "option_x")]
+#[case("user-19", "variant_a", "option_x")]
+fn variant_assignments_match_python_sdk(
+    #[case] identifier: &str,
+    #[case] expected_with_ids: &str,
+    #[case] expected_without_ids: &str,
+) {
+    // Given
+    let environment: Environment = serde_json::from_str(get_environment_fixture()).unwrap();
+    let context = add_identity_to_context(&environment_to_context(environment), identifier, &[]);
+
+    // When
+    let result = get_evaluation_result(&context);
+
+    // Then
+    assert_eq!(
+        (
+            result.flags["mv_feature_with_ids"].value.value.as_str(),
+            result.flags["mv_feature_without_ids"].value.value.as_str(),
+        ),
+        (expected_with_ids, expected_without_ids),
+        "{identifier}",
+    );
 }
 
 #[rstest]
